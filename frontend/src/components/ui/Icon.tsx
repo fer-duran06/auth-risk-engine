@@ -25,6 +25,7 @@ const paths = {
   copy: "M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4",
   smartphone: "M7 3h10v18H7zM11 18h2",
   fingerprint: "M12 11v3.5c0 2.5-.7 4.5-2 6M8.5 9.5a3.5 3.5 0 0 1 7 0v4c0 2-.3 3.7-1 5.3M5.5 15V10a6.5 6.5 0 0 1 11-4.7M18.5 10v3.5",
+  bell: "M18 8.5a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9ZM13.7 21a2 2 0 0 1-3.4 0",
 } as const;
 
 export type IconName = keyof typeof paths;

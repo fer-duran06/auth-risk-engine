@@ -5,9 +5,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { CodeInput } from "@/components/auth/CodeInput";
 import { QrCode } from "@/components/auth/QrCode";
 import { Alert, Badge, Button, Card, Icon } from "@/components/ui";
-import { authApi, notificationsApi, type AppNotification, type TotpSetup, type TotpStatus } from "@/lib/api";
+import { authApi, notificationsApi, pushApi, type AppNotification, type TotpSetup, type TotpStatus } from "@/lib/api";
+import { currentPushSubscription, pushSupport, subscribeToPush, unsubscribeFromPush } from "@/lib/push/subscribe";
 import { session } from "@/lib/session";
 import { formatSecret, isCompleteCode } from "@/lib/two-factor/code";
+
+type PushUiState = "hidden" | "denied" | "off" | "on";
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; status: TotpStatus };
 
@@ -29,6 +32,10 @@ export function SecurityView() {
   const [justEnabled, setJustEnabled] = useState(false);
   const [breachCount, setBreachCount] = useState<number | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [pushState, setPushState] = useState<PushUiState>("hidden");
+  const [vapidKey, setVapidKey] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
 
   // Con cacheComponents, Next conserva esta página oculta (<Activity>) al navegar. Si el usuario
   // sale a mitad de la activación, el secreto en claro no debe quedar en memoria ni en el DOM oculto.
@@ -64,9 +71,70 @@ export function SecurityView() {
     });
   }, []);
 
+  useEffect(() => {
+    async function loadPushState() {
+      const support = pushSupport();
+      if (support !== "available") {
+        setPushState(support === "denied" ? "denied" : "hidden");
+        return;
+      }
+      const r = await session.withAuth((token) => pushApi.publicKey(token));
+      if (r.kind !== "ok" || !r.key.enabled) {
+        setPushState("hidden");
+        return;
+      }
+      setVapidKey(r.key.publicKey);
+      const existing = await currentPushSubscription();
+      setPushState(existing ? "on" : "off");
+    }
+    // Carga inicial de datos externos (patrón de sincronización con un sistema externo).
+    void loadPushState();
+  }, []);
+
   async function dismissNotification(id: string) {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
     await session.withAuth((token) => notificationsApi.markRead(token, id));
+  }
+
+  async function enablePush() {
+    if (!vapidKey) return;
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      const keys = await subscribeToPush(vapidKey);
+      if (!keys) {
+        setPushError("No se concedió el permiso de notificaciones en el navegador.");
+        return;
+      }
+      const result = await session.withAuth((token) => pushApi.subscribe(token, keys.endpoint, keys.p256dh, keys.auth));
+      if (result.kind === "unauthorized") {
+        router.replace("/login");
+        return;
+      }
+      if (result.kind === "error") {
+        setPushError(MESSAGES.error);
+        return;
+      }
+      setPushState(Notification.permission === "denied" ? "denied" : "on");
+    } catch {
+      setPushError(MESSAGES.error);
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function disablePush() {
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      const endpoint = await unsubscribeFromPush();
+      if (endpoint) await session.withAuth((token) => pushApi.unsubscribe(token, endpoint));
+      setPushState("off");
+    } catch {
+      setPushError(MESSAGES.error);
+    } finally {
+      setPushBusy(false);
+    }
   }
 
   async function startSetup() {
@@ -96,6 +164,16 @@ export function SecurityView() {
       </header>
 
       <AlertsCard breachCount={breachCount} notifications={notifications} onDismiss={(id) => void dismissNotification(id)} />
+
+      {pushState !== "hidden" && (
+        <PushCard
+          state={pushState}
+          busy={pushBusy}
+          error={pushError}
+          onEnable={() => void enablePush()}
+          onDisable={() => void disablePush()}
+        />
+      )}
 
       {state.kind === "loading" && <SecuritySkeleton />}
 
@@ -361,6 +439,62 @@ function AlertsCard({ breachCount, notifications, onDismiss }: AlertsCardProps) 
         </Alert>
       ))}
     </div>
+  );
+}
+
+interface PushCardProps {
+  state: Exclude<PushUiState, "hidden">;
+  busy: boolean;
+  error: string | null;
+  onEnable: () => void;
+  onDisable: () => void;
+}
+
+/** Notificaciones push reales del navegador (Web Push + VAPID), aparte del aviso in-app de arriba. */
+function PushCard({ state, busy, error, onEnable, onDisable }: PushCardProps) {
+  return (
+    <Card className="p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-acento/30 bg-acento/10 text-acento">
+            <Icon name="bell" size={22} />
+          </span>
+          <div>
+            <h2 className="text-lg font-semibold">Notificaciones push</h2>
+            <p className="text-sm text-texto-suave">
+              Recibe un aviso directo en este navegador cuando detectemos actividad sospechosa, sin necesidad de abrir la página.
+            </p>
+          </div>
+        </div>
+        {state === "on" ? (
+          <Badge tone="success">
+            <span className="h-1.5 w-1.5 rounded-full bg-permitido" aria-hidden />
+            Activas
+          </Badge>
+        ) : (
+          <Badge>Inactivas</Badge>
+        )}
+      </div>
+
+      <div className="mt-6 space-y-4">
+        {state === "denied" && (
+          <Alert tone="error" title="Permiso de notificaciones bloqueado">
+            <p>Tu navegador tiene bloqueadas las notificaciones para este sitio. Actívalas desde los permisos del sitio (icono junto a la URL) y recarga la página.</p>
+          </Alert>
+        )}
+        {error && <Alert tone="error">{error}</Alert>}
+        {state === "on" && (
+          <Button variant="secondary" icon="x" loading={busy} onClick={onDisable}>
+            Desactivar en este navegador
+          </Button>
+        )}
+        {state === "off" && (
+          <Button icon="bell" loading={busy} onClick={onEnable}>
+            Activar notificaciones push
+          </Button>
+        )}
+      </div>
+    </Card>
   );
 }
 

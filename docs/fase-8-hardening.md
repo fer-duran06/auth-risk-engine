@@ -44,6 +44,17 @@ No hay infraestructura de envío de correo (ni presupuesto para un proveedor), a
 
 Queda fuera de este repo: la hace el autor con la herramienta del profesor una vez desplegados estos cambios.
 
+## 8. Notificaciones push reales del navegador (Web Push + VAPID)
+
+Añadido después de la entrega inicial de esta fase, a partir de dos observaciones del profesor sobre el proyecto ya entregado: que lo veía "simple e incompleto" y que la detección de IP "solo es simulada". Sobre esto último: la detección real (punto 3 de este documento) ya estaba en producción desde el principio de esta fase; lo único simulado es el header `X-Simulated-IP` del simulador (fase 7), activo **solo** con `app.demo-mode=true` — en Railway ese modo está desactivado y la IP se obtiene siempre de `RemoteIpValve`. La confusión probablemente viene de haber visto el simulador en una demo local.
+
+Para la segunda observación se añadió una funcionalidad nueva: la notificación de actividad sospechosa (punto 6) ahora también llega como notificación push real del sistema operativo (la misma clase de aviso que usan Gmail o YouTube), no solo como tarjeta dentro de la app. Sin proveedor de pago ni servicio propio de mensajería: se usa el protocolo estándar Web Push (RFC 8030) con autenticación VAPID (RFC 8292), en el que el "servidor push" es el del propio navegador (Google/Mozilla/Microsoft) y cualquier aplicación puede enviarle avisos si firma la solicitud con su propio par de claves.
+
+- **Backend:** tabla `push_subscriptions` (migración `V6__push_subscriptions.sql`, un endpoint por navegador suscrito) con su puerto/adaptador JPA (`PushSubscriptionRepository`), casos de uso de alta/baja (`RegisterPushSubscriptionUseCase`, `UnregisterPushSubscriptionUseCase`) y endpoints `GET /api/push/public-key`, `POST /api/push/subscribe`, `POST /api/push/unsubscribe`. El envío real vive en `WebPushNotifier`: firma un JWT VAPID (ES256) con `com.nimbusds` (ya presente en el proyecto vía `spring-boot-starter-oauth2-resource-server`, no se añadió ninguna dependencia nueva) y hace un `POST` directo al endpoint del navegador con `java.net.http.HttpClient`. `LoginUseCase` lo invoca en el mismo punto donde ya se guardaba la notificación in-app (zona `CHALLENGE` con usuario existente), fuera de la transacción de base de datos porque es una llamada de red — best-effort: cualquier fallo (red caída, suscripción vencida, claves sin configurar) se registra y se ignora, nunca rompe el login. Las suscripciones vencidas (HTTP 404/410 del navegador) se borran solas en el siguiente intento.
+- **Sin payload cifrado a propósito:** el envío va sin cuerpo (el Push API lo permite; el evento `push` llega sin `event.data`). Implementar el cifrado `aes128gcm` del contenido (RFC 8291) a mano es bastante más delicado de acertar sin poder compilar y probar en el mismo entorno que el resto del backend, y el único caso de uso de hoy (un aviso fijo de actividad sospechosa) no lo necesita: el texto queda fijo en el service worker del frontend (`public/sw.js`).
+- **Frontend:** `public/sw.js` (service worker: recibe el evento `push`, muestra la notificación del sistema operativo y enfoca o abre la app al hacer clic) y una tarjeta nueva en la página de Seguridad (`SecurityView.tsx`) para pedir el permiso del navegador, suscribirse con la clave VAPID pública y registrar la suscripción en el backend. Si el usuario revoca el permiso o el navegador no soporta Push API, la tarjeta no se muestra (no es un error, es un dispositivo sin esta capacidad).
+- **Claves VAPID:** par de claves EC P-256 (una sola vez, no por usuario), opcionales — sin ellas el backend arranca igual y solo queda el aviso in-app. Ver `.env.example` para cómo generarlas.
+
 ## Resumen de cambios de configuración
 
 Ninguna variable de entorno nueva es obligatoria; todas tienen default seguro:
@@ -54,5 +65,7 @@ Ninguna variable de entorno nueva es obligatoria; todas tienen default seguro:
 | `app.rate-limit.enabled` | `true` | Apaga el rate limiter completo si se necesita para pruebas. |
 | `app.rate-limit.capacity` / `.window` | `60` / `1m` | Umbral del rate limiter. |
 | `app.risk.rules.global-distinct-accounts.*` | peso 20, umbral 20, ventana 2m | Nueva regla de stuffing distribuido. |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | vacío | Opcionales: sin ellas no hay push real (solo in-app). Ver `.env.example`. |
+| `VAPID_SUBJECT` | `mailto:authshield@example.com` | Contacto del remitente que exige el estándar VAPID. No es secreto. |
 
-La migración `V5__notifications.sql` se aplica sola al desplegar (Flyway ya está activo en `application.yml`).
+Las migraciones `V5__notifications.sql` y `V6__push_subscriptions.sql` se aplican solas al desplegar (Flyway ya está activo en `application.yml`).

@@ -8,6 +8,7 @@ import com.authrisk.domain.port.BreachCheckPort
 import com.authrisk.domain.port.ChallengeIdGenerator
 import com.authrisk.domain.port.LoginChallengeRepository
 import com.authrisk.domain.port.NotificationRepository
+import com.authrisk.domain.port.PushNotifier
 import com.authrisk.domain.totp.LoginChallenge
 import com.authrisk.domain.totp.Totp
 import com.authrisk.domain.port.LoginAttemptRepository
@@ -147,11 +148,12 @@ class AuthFixture(riskEnabled: Boolean = true) {
     val challengeIssuer = LoginChallengeIssuer(challenges, challengeIds, tx, clock, challengeTtl)
     val breachCheck = FakeBreachCheckPort()
     val notifications = InMemoryNotificationRepository()
+    val pushNotifier = FakePushNotifier()
 
     val register = RegisterUseCase(users, hasher, breachCheck, tx, clock)
     val login = LoginUseCase(
         users, refreshTokens, hasher, sessions, riskEngine, riskCounters, loginAttempts, challengeIssuer, notifications,
-        tx, clock, riskEnabled,
+        pushNotifier, tx, clock, riskEnabled,
     )
     val verify = VerifyLoginChallengeUseCase(
         challenges, challengeIds, totpRepo, cipher, totp, users, refreshTokens, sessions, loginAttempts, tx, clock, maxVerifyAttempts,
@@ -275,6 +277,15 @@ class FakeBreachCheckPort : BreachCheckPort {
     var breaches: Int? = 0
     override fun isPasswordPwned(rawPassword: String) = pwned
     override fun breachesForEmail(email: String) = breaches
+}
+
+/** No hace nada: las pruebas de LoginUseCase no necesitan verificar el envío push real. */
+class FakePushNotifier : PushNotifier {
+    val calls = mutableListOf<UUID>()
+
+    override fun notifySuspiciousLogin(userId: UUID) {
+        calls += userId
+    }
 }
 
 class InMemoryNotificationRepository : NotificationRepository {

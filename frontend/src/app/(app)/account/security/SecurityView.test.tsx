@@ -14,6 +14,16 @@ vi.mock("@/lib/api", () => ({
     totpStatus: vi.fn(async () => ({ kind: "ok", status: { enabled: false, confirmedAt: null } })),
     totpSetup: vi.fn(async () => ({ kind: "ok", setup: { secret: SECRET, otpauthUri: URI } })),
     totpEnable: vi.fn(),
+    breachStatus: vi.fn(async () => ({ kind: "ok", status: { breachCount: 0 } })),
+  },
+  notificationsApi: {
+    list: vi.fn(async () => ({ kind: "ok", items: [] })),
+    markRead: vi.fn(),
+  },
+  pushApi: {
+    publicKey: vi.fn(async () => ({ kind: "ok", key: { publicKey: "", enabled: false } })),
+    subscribe: vi.fn(),
+    unsubscribe: vi.fn(),
   },
 }));
 vi.mock("@/lib/session", () => ({

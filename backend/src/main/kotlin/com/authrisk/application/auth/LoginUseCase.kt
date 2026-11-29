@@ -7,6 +7,7 @@ import com.authrisk.domain.notification.NotificationKind
 import com.authrisk.domain.port.LoginAttemptRepository
 import com.authrisk.domain.port.NotificationRepository
 import com.authrisk.domain.port.PasswordHasher
+import com.authrisk.domain.port.PushNotifier
 import com.authrisk.domain.port.RefreshTokenRepository
 import com.authrisk.domain.port.RiskCounters
 import com.authrisk.domain.port.UserRepository
@@ -47,6 +48,7 @@ class LoginUseCase(
     private val loginAttempts: LoginAttemptRepository,
     private val challenges: LoginChallengeIssuer,
     private val notifications: NotificationRepository,
+    private val pushNotifier: PushNotifier,
     private val tx: TransactionRunner,
     private val clock: Clock,
     private val riskEnabled: Boolean = true,
@@ -119,6 +121,8 @@ class LoginUseCase(
             readAt = null,
         )
         tx.inTransaction { notifications.save(notification) }
+        // Fuera de la transacción (es una llamada de red, best-effort): ver WebPushNotifier.
+        pushNotifier.notifySuspiciousLogin(userId)
     }
 
     private fun record(email: String, ip: String, risk: RiskAssessment, outcome: LoginOutcome) {

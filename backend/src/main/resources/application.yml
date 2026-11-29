@@ -115,3 +115,9 @@ app:
     enabled: true
     capacity: 60
     window: 1m
+  # Notificaciones push reales del navegador (Web Push + VAPID, ver WebPushNotifier). Opcionales:
+  # sin las dos claves, el backend arranca igual y solo queda el aviso in-app.
+  push:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:authshield@example.com}

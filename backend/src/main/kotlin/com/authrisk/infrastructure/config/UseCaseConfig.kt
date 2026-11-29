@@ -10,11 +10,15 @@ import com.authrisk.application.auth.SessionTokenFactory
 import com.authrisk.application.port.TransactionRunner
 import com.authrisk.application.notification.ListNotificationsUseCase
 import com.authrisk.application.notification.MarkNotificationReadUseCase
+import com.authrisk.application.push.RegisterPushSubscriptionUseCase
+import com.authrisk.application.push.UnregisterPushSubscriptionUseCase
 import com.authrisk.application.twofactor.LoginChallengeIssuer
 import com.authrisk.domain.port.BreachCheckPort
 import com.authrisk.domain.port.LoginAttemptRepository
 import com.authrisk.domain.port.NotificationRepository
 import com.authrisk.domain.port.PasswordHasher
+import com.authrisk.domain.port.PushNotifier
+import com.authrisk.domain.port.PushSubscriptionRepository
 import com.authrisk.domain.port.RiskCounters
 import com.authrisk.domain.risk.RiskEngine
 import com.authrisk.infrastructure.redis.RiskProperties
@@ -67,6 +71,7 @@ class UseCaseConfig {
         loginAttempts: LoginAttemptRepository,
         challenges: LoginChallengeIssuer,
         notifications: NotificationRepository,
+        pushNotifier: PushNotifier,
         tx: TransactionRunner,
         clock: Clock,
         riskProps: RiskProperties,
@@ -76,7 +81,7 @@ class UseCaseConfig {
         if (!riskEnabled) log.warn("MOTOR DE RIESGO DESACTIVADO (app.risk.enabled=false): todo login es ALLOW. Solo para demos.")
         return LoginUseCase(
             users, refreshTokens, hasher, sessionTokens, riskEngine, riskCounters, loginAttempts, challenges, notifications,
-            tx, clock, riskEnabled,
+            pushNotifier, tx, clock, riskEnabled,
         )
     }
 
@@ -107,4 +112,12 @@ class UseCaseConfig {
     @Bean
     fun markNotificationReadUseCase(notifications: NotificationRepository, clock: Clock) =
         MarkNotificationReadUseCase(notifications, clock)
+
+    @Bean
+    fun registerPushSubscriptionUseCase(subscriptions: PushSubscriptionRepository, clock: Clock) =
+        RegisterPushSubscriptionUseCase(subscriptions, clock)
+
+    @Bean
+    fun unregisterPushSubscriptionUseCase(subscriptions: PushSubscriptionRepository) =
+        UnregisterPushSubscriptionUseCase(subscriptions)
 }

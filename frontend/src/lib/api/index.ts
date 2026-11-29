@@ -3,6 +3,7 @@ import { createAuthApi } from "./auth";
 import { API_URL, DEMO_MODE } from "./config";
 import { createHttp } from "./http";
 import { createNotificationsApi } from "./notifications";
+import { createPushApi } from "./push";
 import { simulatedIp } from "./simulated-ip";
 
 const http = createHttp({ baseUrl: API_URL, demoMode: DEMO_MODE, getSimulatedIp: simulatedIp.get });
@@ -11,6 +12,7 @@ const http = createHttp({ baseUrl: API_URL, demoMode: DEMO_MODE, getSimulatedIp:
 export const authApi = createAuthApi(http);
 export const adminApi = createAdminApi(http);
 export const notificationsApi = createNotificationsApi(http);
+export const pushApi = createPushApi(http);
 
 export type {
   AccessToken,
@@ -26,6 +28,7 @@ export type {
   VerifyResult,
 } from "./auth";
 export type { AppNotification, MarkReadResult, NotificationsApi, NotificationsResult } from "./notifications";
+export type { PushActionResult, PushApi, PushPublicKey, PushPublicKeyResult } from "./push";
 export type {
   AdminEvent,
   AdminResult,

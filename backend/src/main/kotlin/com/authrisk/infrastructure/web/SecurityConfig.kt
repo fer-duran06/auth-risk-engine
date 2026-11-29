@@ -74,10 +74,13 @@ class SecurityConfig(
                 it.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
                     "/api/auth/2fa/verify")
                     .permitAll()
-                it.requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/auth/2fa/status", "/api/auth/breach-status", "/api/notifications")
-                    .authenticated()
+                it.requestMatchers(
+                    HttpMethod.GET,
+                    "/api/auth/me", "/api/auth/2fa/status", "/api/auth/breach-status", "/api/notifications", "/api/push/public-key",
+                ).authenticated()
                 it.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable").authenticated()
                 it.requestMatchers(HttpMethod.POST, "/api/notifications/*/read").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/api/push/subscribe", "/api/push/unsubscribe").authenticated()
                 // Panel de administración: solo lectura y solo ROLE_ADMIN (claim role del JWT).
                 it.requestMatchers(HttpMethod.GET, "/api/admin/**").hasRole("ADMIN")
                 it.requestMatchers("/error").permitAll()
